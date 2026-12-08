@@ -10,7 +10,19 @@ const config: Config = {
   ],
   theme: {
   	extend: {
+  		fontFamily: {
+  			sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-archivo)', 'var(--font-inter)', 'sans-serif'],
+  		},
   		colors: {
+  			// Rediseño Viacotur (misma línea que preoperacional)
+  			vt: {
+  				navy: '#0c003e', track: '#3a3170', accent: '#f5b301',
+  				ink: '#14122b', body: '#3f3c5c', muted: '#5d5a78',
+  				line: '#d6d6e3', divider: '#eeeef4', bg: '#f3f4f8', soft: '#eceaf6', lavender: '#c9c5e8',
+  				ok: '#0f6b5c', okbg: '#e3f3ef', oktext: '#0b5247',
+  				warn: '#c2410c', warnbg: '#fff0e6', warntext: '#9a3209',
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

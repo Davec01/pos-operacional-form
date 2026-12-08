@@ -3,11 +3,8 @@
 import Image from "next/image";
 import { useRef, useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, Calendar, Clock, FileText, Fuel, HandCoins, Info, LogIn, LogOut, ShieldX, Truck, User } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
+import { AlertTriangle, Bus, Calendar, Check, ChevronDown, Clock, FileText, Loader2, LogIn, LogOut, Route, Send, ShieldX, Upload, X } from "lucide-react";
+import { VtLockedField, VtNotice, VtStepFooter, vtInputClass, vtPrimaryButtonClass } from "@/components/ui/vt";
 
 type Empleado = {
   id: number;
@@ -35,29 +32,6 @@ type Vehiculo = {
   tipo_combustible?: string;
   anio_modelo?: string;
 };
-
-// Helper UI
-function SectionCard({
-  title,
-  icon: Icon,
-  tone = "bg-slate-50",
-  children,
-}: {
-  title: string;
-  icon: any;
-  tone?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={`rounded-2xl border border-slate-200 shadow-sm ${tone}`}>
-      <header className="flex items-center gap-2 px-5 py-3 border-b border-slate-200/70">
-        <Icon className="h-5 w-5" />
-        <h2 className="text-base font-semibold tracking-wide">{title}</h2>
-      </header>
-      <div className="p-5">{children}</div>
-    </section>
-  );
-}
 
 const ADMIN_PIN = "2039625899";
 
@@ -100,6 +74,36 @@ export default function PosOperacionalForm() {
   // Archivos
   const planillaInputRef = useRef<HTMLInputElement>(null);
   const [planillaFile, setPlanillaFile] = useState<File | null>(null);
+  const [planillaError, setPlanillaError] = useState("");
+
+  // Solo se acepta la planilla en PDF
+  const esPdf = (file: File) =>
+    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+  const handlePlanillaChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (file && !esPdf(file)) {
+      setPlanillaFile(null);
+      setPlanillaError("Solo se permiten archivos PDF");
+      e.target.value = ""; // permite volver a escoger
+      return;
+    }
+    setPlanillaError("");
+    setPlanillaFile(file);
+  };
+
+  const quitarPlanilla = () => {
+    setPlanillaFile(null);
+    setPlanillaError("");
+    if (planillaInputRef.current) planillaInputRef.current.value = "";
+  };
+
+  // Fecha en el cliente (evita diferencias entre servidor y navegador)
+  const [fechaHoy, setFechaHoy] = useState("");
+  useEffect(() => {
+    const f = new Date().toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" });
+    setFechaHoy(f.charAt(0).toUpperCase() + f.slice(1));
+  }, []);
 
   // Combustible
   const [showFuelSection, setShowFuelSection] = useState(false);
@@ -352,6 +356,10 @@ export default function PosOperacionalForm() {
 
     // Convertir PDF a base64 si existe
     let pdfBase64: string | false = false;
+    if (planillaFile && !esPdf(planillaFile)) {
+      alert("Solo se permiten archivos PDF");
+      return;
+    }
     if (planillaFile) {
       try {
         pdfBase64 = await fileToBase64(planillaFile);
@@ -407,6 +415,7 @@ export default function PosOperacionalForm() {
       // Campos adicionales, solo para Elasticsearch (no forman parte del payload de Odoo)
       telegram_id: empleadoSeleccionado.codigo_pin || "",
       cedula: empleadoSeleccionado.documento || "",
+      telefono: empleadoSeleccionado.telefono_movil_laboral || "",
       contrato_empleado: empleadoSeleccionado.contrato || "",
       vehiculo: vehiculoSel.nombre || "",
       placa: vehiculoSel.matricula || "",
@@ -444,18 +453,39 @@ export default function PosOperacionalForm() {
     }
   };
 
+  // Encabezado común (logo + franja azul)
+  const encabezado = (
+    <>
+      <header className="flex items-center justify-between border-b border-[#e4e5ee] bg-white px-4 py-2.5">
+        <Image src="/viacotur 3.png" width={125} height={52} alt="Viacotur S.A. – Transporte especial y de carga" priority className="h-[52px] w-auto" />
+        <span className="rounded-full bg-vt-soft px-2.5 py-1.5 text-xs font-semibold text-vt-navy">Pos-operacional</span>
+      </header>
+      <section className="flex flex-col gap-1 bg-vt-navy px-5 pb-[18px] pt-4 text-white">
+        {fechaHoy && <span className="text-[13px] text-vt-lavender">{fechaHoy}</span>}
+        <h1 className="font-display text-2xl font-extrabold leading-tight">Registro pos-operacional</h1>
+        <p className="text-[13px] text-vt-lavender">Sistema de control operativo</p>
+        {isAdmin && usuarioAutorizado && (
+          <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-vt-accent px-3 py-1 text-xs font-bold text-vt-navy">
+            Modo administrador
+          </span>
+        )}
+      </section>
+    </>
+  );
+
+  const contenedor = "mx-auto flex min-h-[var(--tg-viewport-stable-height,100dvh)] w-full max-w-md flex-col bg-vt-bg sm:shadow-lg";
+  const tarjeta = "rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(12,0,62,.06)]";
+
   // Pantalla de carga mientras se valida el usuario
   if (loadingUsuario) {
     return (
-      <div className="min-h-screen bg-sky-100 py-8 flex flex-col items-center justify-center">
-        <Image src="/viacotur 3.png" width={220} height={60} alt="VIACOTUR S.A." priority />
-        <div className="mt-8 rounded-2xl border border-sky-200 bg-white shadow-lg p-8 max-w-md w-full mx-4">
-          <div className="flex flex-col items-center gap-4">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sky-500"></div>
-            <h2 className="text-lg font-semibold text-sky-900">Validando acceso...</h2>
-            <p className="text-sm text-slate-600 text-center">
-              Verificando que estés registrado como empleado en el sistema
-            </p>
+      <div className={contenedor}>
+        {encabezado}
+        <div className="p-4">
+          <div className={`${tarjeta} flex flex-col items-center gap-3 p-8 text-center`}>
+            <Loader2 className="h-8 w-8 animate-spin text-vt-navy" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-vt-ink">Validando acceso...</h2>
+            <p className="text-sm text-vt-muted">Verificando que estés registrado como empleado en el sistema</p>
           </div>
         </div>
       </div>
@@ -465,34 +495,28 @@ export default function PosOperacionalForm() {
   // Pantalla de acceso denegado si el usuario no está autorizado
   if (usuarioAutorizado === false) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-red-50 to-red-100 py-8 flex flex-col items-center justify-center">
-        <Image src="/viacotur 3.png" width={220} height={60} alt="VIACOTUR S.A." priority />
-        <div className="mt-8 rounded-2xl border border-red-300 bg-white shadow-lg p-8 max-w-md w-full mx-4">
-          <div className="flex flex-col items-center gap-4">
-            <div className="rounded-full bg-red-100 p-4">
-              <ShieldX className="h-12 w-12 text-red-500" />
+      <div className={contenedor}>
+        {encabezado}
+        <div className="p-4">
+          <div className={`${tarjeta} flex flex-col items-center gap-3 p-6 text-center`}>
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <ShieldX className="h-8 w-8" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-bold text-red-800">Acceso Denegado</h2>
-            <div className="text-center space-y-2">
-              <p className="text-sm text-slate-700">
-                {errorAutorizacion || "No tienes permiso para acceder a este formulario."}
-              </p>
-              {telegramId && (
-                <p className="text-xs text-slate-500 bg-slate-100 rounded px-2 py-1">
-                  ID: {telegramId}
+            <h2 className="font-display text-2xl font-extrabold text-vt-ink">Acceso denegado</h2>
+            <p className="text-[15px] leading-snug text-vt-body">
+              {errorAutorizacion || "No tienes permiso para acceder a este formulario."}
+            </p>
+            {telegramId && (
+              <p className="rounded-lg bg-vt-bg px-2.5 py-1 text-xs text-vt-muted">ID: {telegramId}</p>
+            )}
+            <div className="flex w-full items-start gap-2.5 rounded-xl bg-vt-warnbg px-3.5 py-3 text-left">
+              <AlertTriangle className="mt-px h-[18px] w-[18px] shrink-0 text-vt-warn" aria-hidden="true" />
+              <div className="text-xs leading-snug text-vt-warntext">
+                <p className="font-semibold text-[#7a2a08]">¿Crees que esto es un error?</p>
+                <p className="mt-1">
+                  Contacta al administrador para verificar que tu código PIN de Telegram
+                  esté correctamente registrado en el sistema de empleados.
                 </p>
-              )}
-            </div>
-            <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg w-full">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-800">
-                  <p className="font-semibold">¿Crees que esto es un error?</p>
-                  <p className="mt-1">
-                    Contacta al administrador para verificar que tu código PIN de Telegram
-                    esté correctamente registrado en el sistema de empleados.
-                  </p>
-                </div>
               </div>
             </div>
           </div>
@@ -501,256 +525,178 @@ export default function PosOperacionalForm() {
     );
   }
 
+  const kmRecorridos =
+    kmInicial && kmFinal && parseFloat(kmFinal) > parseFloat(kmInicial)
+      ? (parseFloat(kmFinal) - parseFloat(kmInicial)).toFixed(1)
+      : null;
+  const fechasInvalidas = fechaEntrada && fechaSalida && new Date(fechaEntrada) > new Date(fechaSalida);
+  const iniciales = (nombre: string) =>
+    nombre.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+
+  // Selector de conductor (modo administrador)
+  const seleccionarConductor = (id: string) => {
+    const found = empleados.find((emp) => emp.id.toString() === id);
+    setEmpleadoSeleccionado(found || null);
+    setVehiculoSel(null);
+    setKmPlaceholder("0");
+    if (found?.codigo_pin) {
+      setLoadingVehiculo(true);
+      fetch(`/api/vehiculo-asignado?telegram_id=${encodeURIComponent(found.codigo_pin)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.vehiculo) {
+            setVehiculoSel(data.vehiculo);
+            if (data.vehiculo.ultimo_odometro) setKmPlaceholder(String(data.vehiculo.ultimo_odometro));
+          }
+          if (data?.token) setAuthToken(data.token);
+        })
+        .catch((err) => console.error("Error cargando vehículo del conductor:", err))
+        .finally(() => setLoadingVehiculo(false));
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-sky-100 py-8">
-      {/* Encabezado con logo */}
-      <div className="mb-6 flex flex-col items-center gap-4">
-        <Image src="/viacotur 3.png" width={220} height={60} alt="VIACOTUR S.A." priority />
-        <div className="w-full max-w-4xl rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 via-sky-100 to-emerald-50 shadow-sm">
-          <div className="px-6 py-5">
-            <h1 className="text-center text-xl font-medium tracking-wide text-sky-900">REGISTRO POS-OPERACIONAL</h1>
-            <p className="mt-1 text-center text-sm text-sky-700/80">Sistema de Control Operativo</p>
-            {isAdmin && (
-              <div className="mt-3 flex justify-center">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-semibold text-amber-800">
-                  ⚙️ MODO ADMINISTRADOR
+    <div className={contenedor}>
+      {encabezado}
+
+      <form onSubmit={handleSubmit} className="flex min-w-0 flex-1 flex-col px-4 pt-4">
+        <div className="flex flex-col gap-3.5">
+        {/* Información del Personal */}
+        <TituloSeccion>Información del personal</TituloSeccion>
+        <div className={`${tarjeta} flex flex-col gap-4`}>
+          {isAdmin ? (
+            <div>
+              <label htmlFor="conductor" className="mb-2 block text-sm font-semibold text-vt-ink">Empleado</label>
+              <div className="relative">
+                <select
+                  id="conductor"
+                  value={empleadoSeleccionado?.id?.toString() || ""}
+                  onChange={(e) => seleccionarConductor(e.target.value)}
+                  className={`${vtInputClass} appearance-none pr-10`}
+                  disabled={loadingEmpleados}
+                >
+                  <option value="">{loadingEmpleados ? "Cargando conductores..." : "— Selecciona un conductor —"}</option>
+                  {empleados
+                    .filter((emp) => emp.puesto_trabajo === "Conductor")
+                    .map((emp) => (
+                      <option key={emp.id} value={emp.id.toString()}>
+                        {emp.nombre}
+                      </option>
+                    ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3.5 top-4 h-[18px] w-[18px] text-vt-muted" aria-hidden="true" />
+              </div>
+              {empleadoSeleccionado && (
+                <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-vt-ok">
+                  <Check className="h-3.5 w-3.5" strokeWidth={2.6} aria-hidden="true" />
+                  Conductor seleccionado
+                </p>
+              )}
+            </div>
+          ) : empleadoSeleccionado ? (
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-vt-navy font-display text-lg font-bold text-white">
+                {iniciales(empleadoSeleccionado.nombre)}
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-xs font-medium text-vt-muted">Empleado</span>
+                <span className="break-words text-base font-bold text-vt-ink">{empleadoSeleccionado.nombre}</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-vt-ok">
+                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} aria-hidden="true" />
+                  Usuario validado desde Telegram
                 </span>
               </div>
-            )}
-          </div>
-          <div className="h-[3px] w-full rounded-b-2xl bg-gradient-to-r from-sky-400 via-cyan-400 to-emerald-400" />
-        </div>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-
-        {/* Información del Personal */}
-        <SectionCard title="Información del Personal" icon={User} tone="bg-blue-50">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm">Empleado</label>
-              {isAdmin ? (
-                <>
-                  <select
-                    value={empleadoSeleccionado?.id?.toString() || ""}
-                    onChange={(e) => {
-                      const found = empleados.find((emp) => emp.id.toString() === e.target.value);
-                      setEmpleadoSeleccionado(found || null);
-                      setVehiculoSel(null);
-                      setKmPlaceholder("0");
-                      if (found?.codigo_pin) {
-                        setLoadingVehiculo(true);
-                        fetch(`/api/vehiculo-asignado?telegram_id=${encodeURIComponent(found.codigo_pin)}`)
-                          .then((res) => res.json())
-                          .then((data) => {
-                            if (data?.vehiculo) {
-                              setVehiculoSel(data.vehiculo);
-                              if (data.vehiculo.ultimo_odometro) setKmPlaceholder(String(data.vehiculo.ultimo_odometro));
-                            }
-                            if (data?.token) setAuthToken(data.token);
-                          })
-                          .catch((err) => console.error("Error cargando vehículo del conductor:", err))
-                          .finally(() => setLoadingVehiculo(false));
-                      }
-                    }}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                    disabled={loadingEmpleados}
-                  >
-                    <option value="">{loadingEmpleados ? "Cargando conductores..." : "— Selecciona un conductor —"}</option>
-                    {empleados
-                      .filter((emp) => emp.puesto_trabajo === "Conductor")
-                      .map((emp) => (
-                        <option key={emp.id} value={emp.id.toString()}>
-                          {emp.nombre}
-                        </option>
-                      ))}
-                  </select>
-                  {empleadoSeleccionado && (
-                    <p className="text-xs text-green-600 mt-1">✓ Conductor seleccionado</p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="relative">
-                    <Input
-                      value={
-                        loadingUsuario
-                          ? "Validando usuario..."
-                          : loadingEmpleados
-                          ? "Cargando empleados..."
-                          : !nombreUsuarioTelegram
-                          ? "Usuario no autorizado"
-                          : empleadoSeleccionado
-                          ? empleadoSeleccionado.nombre
-                          : "No se encontró empleado"
-                      }
-                      readOnly
-                      placeholder="Se auto-llenará con tu usuario de Telegram"
-                      className="pr-9 bg-slate-50"
-                    />
-                    <User className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  </div>
-                  {nombreUsuarioTelegram && empleadoSeleccionado && (
-                    <p className="text-xs text-green-600 mt-1">✓ Usuario validado: {nombreUsuarioTelegram}</p>
-                  )}
-                </>
-              )}
             </div>
-
-            {/* Contrato (read-only, se llena automáticamente) */}
+          ) : (
             <div>
-              <label className="mb-1 block text-sm">Contrato</label>
-              <div className="relative">
-                <Input
-                  value={empleadoSeleccionado?.contrato || ""}
-                  readOnly
-                  placeholder="Se llenará automáticamente"
-                  className="pr-9 bg-slate-50"
-                />
-                <Info className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              </div>
-            </div>
-          </div>
-        </SectionCard>
-
-        {/* Información del Vehículo */}
-        <SectionCard title="Información del Vehículo" icon={Truck} tone="bg-emerald-50">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm">Vehículo Asignado</label>
-              <div className="relative">
-                <Input
-                  value={
-                    loadingVehiculo
-                      ? "Cargando vehículo asignado..."
-                      : vehiculoSel
-                      ? `Nº ${vehiculoSel.numero_interno} — ${vehiculoSel.nombre.split('/').slice(0, 2).join('/')}/${vehiculoSel.matricula} — ${vehiculoSel.matricula} (odómetro: ${vehiculoSel.ultimo_odometro} km)`
-                      : isAdmin && !empleadoSeleccionado
-                      ? "Selecciona primero un conductor"
-                      : "No hay vehículo asignado"
-                  }
-                  readOnly
-                  placeholder="Se auto-llenará al seleccionar conductor"
-                  className="pr-9 bg-slate-50"
-                />
-                <Truck className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              </div>
-              {vehiculoSel && vehiculoSel.ultimo_odometro && (
-                <p className="text-xs text-emerald-600 mt-1">
-                  ✓ Último odómetro registrado: {vehiculoSel.ultimo_odometro} km
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm">KM Inicial</label>
-              <Input
-                value={kmInicial}
-                onChange={(e) => setKmInicial(e.target.value)}
-                placeholder={kmPlaceholder}
-                type="number"
+              <label htmlFor="empleado" className="mb-2 block text-sm font-semibold text-vt-ink">Empleado</label>
+              <VtLockedField
+                id="empleado"
+                value={loadingEmpleados ? "Cargando empleados..." : "No se encontró empleado"}
               />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm">KM Final</label>
-              <Input
-                value={kmFinal}
-                onChange={(e) => setKmFinal(e.target.value)}
-                placeholder={kmPlaceholder}
-                type="number"
-              />
-            </div>
-
-            {kmInicial && kmFinal && parseFloat(kmFinal) > parseFloat(kmInicial) && (
-              <div className="md:col-span-2 rounded-lg bg-green-50 border border-green-200 p-3">
-                <p className="text-sm text-green-800">
-                  <span className="font-semibold">KM Recorridos:</span>{" "}
-                  {(parseFloat(kmFinal) - parseFloat(kmInicial)).toFixed(1)} km
-                </p>
-              </div>
-            )}
-          </div>
-        </SectionCard>
-
-        {/* Fechas y Horarios */}
-        <SectionCard title="Fechas y Horarios" icon={Calendar} tone="bg-fuchsia-50">
-          <div className="space-y-4">
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-                <LogIn className="h-4 w-4" />
-                Entrada
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative min-w-0">
-                  <Calendar className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                  <Input
-                    type="date"
-                    value={fechaEntrada.split("T")[0] || ""}
-                    onChange={(e) =>
-                      setFechaEntrada(e.target.value ? `${e.target.value}T${fechaEntrada.split("T")[1] || ""}` : "")
-                    }
-                    className="pl-8 pr-1 text-xs h-9 min-w-0"
-                  />
-                </div>
-                <div className="relative min-w-0">
-                  <Clock className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                  <Input
-                    type="time"
-                    value={fechaEntrada.split("T")[1] || ""}
-                    onChange={(e) =>
-                      setFechaEntrada(
-                        fechaEntrada.split("T")[0] ? `${fechaEntrada.split("T")[0]}T${e.target.value}` : `T${e.target.value}`
-                      )
-                    }
-                    className="pl-8 pr-1 text-xs h-9 min-w-0"
-                  />
-                </div>
-              </div>
-            </div>
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-                <LogOut className="h-4 w-4" />
-                Salida
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative min-w-0">
-                  <Calendar className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                  <Input
-                    type="date"
-                    value={fechaSalida.split("T")[0] || ""}
-                    onChange={(e) =>
-                      setFechaSalida(e.target.value ? `${e.target.value}T${fechaSalida.split("T")[1] || ""}` : "")
-                    }
-                    className="pl-8 pr-1 text-xs h-9 min-w-0"
-                  />
-                </div>
-                <div className="relative min-w-0">
-                  <Clock className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                  <Input
-                    type="time"
-                    value={fechaSalida.split("T")[1] || ""}
-                    onChange={(e) =>
-                      setFechaSalida(
-                        fechaSalida.split("T")[0] ? `${fechaSalida.split("T")[0]}T${e.target.value}` : `T${e.target.value}`
-                      )
-                    }
-                    className="pl-8 pr-1 text-xs h-9 min-w-0"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Validación visual de fechas */}
-          {fechaEntrada && fechaSalida && new Date(fechaEntrada) > new Date(fechaSalida) && (
-            <div className="mt-4 rounded-lg bg-red-50 border border-red-200 p-3">
-              <p className="text-sm text-red-800">
-                ⚠️ La fecha de entrada no puede ser mayor que la fecha de salida
-              </p>
             </div>
           )}
-        </SectionCard>
+
+          {/* Contrato (read-only, se llena automáticamente) */}
+          <div>
+            <label htmlFor="contrato" className="mb-2 block text-sm font-semibold text-vt-ink">Contrato</label>
+            <VtLockedField id="contrato" value={empleadoSeleccionado?.contrato || ""} placeholder="Se llenará automáticamente" />
+          </div>
+        </div>
+
+        {/* Información del Vehículo */}
+        <TituloSeccion>Información del vehículo</TituloSeccion>
+        <div className={`${tarjeta} flex flex-col gap-4`}>
+          <div>
+            <span className="mb-2 block text-sm font-semibold text-vt-ink">Vehículo asignado</span>
+            {loadingVehiculo ? (
+              <div className="flex items-center gap-2 py-2 text-sm text-vt-muted">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Cargando vehículo asignado...
+              </div>
+            ) : vehiculoSel ? (
+              <>
+                <div className="flex items-center gap-3 rounded-xl border-[1.5px] border-[#e2dff3] bg-[#f4f2fc] p-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-vt-navy text-white">
+                    <Bus className="h-[22px] w-[22px]" aria-hidden="true" />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-base font-bold tracking-wide text-vt-ink">{vehiculoSel.matricula}</span>
+                    <span className="break-words text-[13px] text-vt-muted">
+                      {vehiculoSel.nombre.split("/").slice(0, 2).join("/")} · N.º interno {vehiculoSel.numero_interno}
+                    </span>
+                  </span>
+                </div>
+                {vehiculoSel.ultimo_odometro ? (
+                  <p className="mt-2 text-xs font-semibold text-vt-ok">
+                    Último odómetro registrado: {vehiculoSel.ultimo_odometro} km
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <VtLockedField
+                id="vehiculo"
+                value={isAdmin && !empleadoSeleccionado ? "Selecciona primero un conductor" : "No hay vehículo asignado"}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <CampoKm id="km-inicial" label="KM inicial" value={kmInicial} onChange={setKmInicial} placeholder={kmPlaceholder} />
+            <CampoKm id="km-final" label="KM final" value={kmFinal} onChange={setKmFinal} placeholder={kmPlaceholder} />
+          </div>
+
+          {kmRecorridos && (
+            <div className="flex items-center gap-2.5 rounded-xl bg-vt-okbg px-3.5 py-3 text-sm text-vt-oktext">
+              <Route className="h-[18px] w-[18px] shrink-0 text-vt-ok" aria-hidden="true" />
+              <span>
+                <strong>KM recorridos:</strong> {kmRecorridos} km
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Fechas y Horarios */}
+        <TituloSeccion>Fechas y horarios</TituloSeccion>
+        <div className={`${tarjeta} flex flex-col gap-4`}>
+          <CampoFechaHora
+            titulo="Entrada"
+            icono={<LogIn className="h-4 w-4" aria-hidden="true" />}
+            valor={fechaEntrada}
+            onChange={setFechaEntrada}
+          />
+          <CampoFechaHora
+            titulo="Salida"
+            icono={<LogOut className="h-4 w-4" aria-hidden="true" />}
+            valor={fechaSalida}
+            onChange={setFechaSalida}
+          />
+
+          {/* Validación visual de fechas */}
+          {fechasInvalidas && (
+            <VtNotice tone="error">La fecha de entrada no puede ser mayor que la fecha de salida</VtNotice>
+          )}
+        </div>
 
         {/* Servicios y Verificaciones */}
         {/* <SectionCard title="Servicios y Verificaciones" icon={FileText} tone="bg-amber-50"> */}
@@ -933,61 +879,165 @@ export default function PosOperacionalForm() {
           {/* </div> */}
         {/* </SectionCard> */}
 
-        {/* Planilla de Servicios (PDF o Imagen) */}
-        <SectionCard title="Planilla de Servicios" icon={FileText} tone="bg-amber-50">
-          <div>
-            <label className="mb-1 block text-sm">Cargar Planilla (PDF o Imagen)</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="file"
-                accept=".pdf,application/pdf,.jpg,.jpeg,image/jpeg"
-                ref={planillaInputRef}
-                onChange={(e) => setPlanillaFile(e.target.files?.[0] || null)}
-                className="hidden"
-              />
-              <Button type="button" variant="outline" onClick={() => planillaInputRef.current?.click()}>
-                Seleccionar archivo
-              </Button>
-              <div className="flex-1 truncate rounded-md border bg-slate-50 px-3 py-2 text-sm text-slate-500">
-                {planillaFile ? planillaFile.name : "Ningún archivo seleccionado"}
-              </div>
+        {/* Planilla de Servicios (solo PDF) */}
+        <TituloSeccion>Planilla de servicios</TituloSeccion>
+        <div className={`${tarjeta} flex flex-col gap-3`}>
+          <span className="text-sm font-semibold text-vt-ink">Cargar planilla (solo PDF)</span>
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            ref={planillaInputRef}
+            onChange={handlePlanillaChange}
+            className="hidden"
+          />
+          {planillaFile && (
+            <div className="flex items-center gap-3 rounded-xl bg-vt-okbg p-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-white text-vt-ok">
+                <FileText className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-sm font-semibold text-vt-oktext">{planillaFile.name}</span>
+                <span className="text-xs text-vt-oktext">{(planillaFile.size / 1024).toFixed(1)} KB</span>
+              </span>
+              <button
+                type="button"
+                onClick={quitarPlanilla}
+                aria-label="Quitar archivo"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-vt-oktext active:bg-white/60"
+              >
+                <X className="h-[18px] w-[18px]" aria-hidden="true" />
+              </button>
             </div>
-            {planillaFile && (
-              <p className="text-xs text-green-600 mt-2">
-                Archivo seleccionado: {planillaFile.name} ({(planillaFile.size / 1024).toFixed(1)} KB)
-              </p>
-            )}
-          </div>
-        </SectionCard>
+          )}
+          {planillaError && <VtNotice tone="error">{planillaError}</VtNotice>}
+          <button
+            type="button"
+            onClick={() => planillaInputRef.current?.click()}
+            className="flex h-[50px] items-center justify-center gap-2 rounded-xl border-[1.5px] border-vt-line bg-white text-[15px] font-semibold text-vt-navy active:bg-vt-bg"
+          >
+            <Upload className="h-[18px] w-[18px]" aria-hidden="true" />
+            {planillaFile ? "Cambiar PDF" : "Seleccionar PDF"}
+          </button>
+        </div>
 
         {/* Observaciones */}
-        <SectionCard title="Observaciones" icon={Info} tone="bg-sky-100">
-          <Textarea
+        <TituloSeccion>Observaciones</TituloSeccion>
+        <div className={tarjeta}>
+          <textarea
+            aria-label="Observaciones"
             value={observaciones}
             onChange={(e) => setObservaciones(e.target.value)}
             placeholder="Ingrese sus observaciones aquí..."
             rows={4}
+            className="w-full resize-none rounded-xl border-[1.5px] border-vt-line p-3 text-base text-vt-ink outline-none focus:border-vt-navy focus:ring-2 focus:ring-vt-navy/15"
           />
-        </SectionCard>
+        </div>
+        </div>
 
         {/* Enviar */}
-        <div className="flex justify-center pt-2">
-          <Button
-            type="submit"
-            className="px-10"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? (
-              <span className="flex items-center gap-2">
-                <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></span>
-                ENVIANDO...
-              </span>
-            ) : (
-              "ENVIAR"
-            )}
-          </Button>
+        <div className="mt-auto">
+          <VtStepFooter>
+            <button type="submit" className={vtPrimaryButtonClass} disabled={isSubmitting}>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" />
+                  Enviando...
+                </>
+              ) : (
+                <>
+                  Enviar
+                  <Send className="h-[18px] w-[18px]" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </VtStepFooter>
         </div>
       </form>
+    </div>
+  );
+}
+
+// ─── Piezas visuales ─────────────────────────────────────────────────────────
+
+function TituloSeccion({ children }: { children: React.ReactNode }) {
+  return <h2 className="px-1 pt-1 text-xs font-bold uppercase tracking-wider text-vt-muted">{children}</h2>;
+}
+
+function CampoKm({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-2 block text-sm font-semibold text-vt-ink">{label}</label>
+      <div className="flex h-[50px] items-center gap-1.5 rounded-xl border-[1.5px] border-vt-line bg-white px-3 focus-within:border-vt-navy focus-within:ring-2 focus-within:ring-vt-navy/15">
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full min-w-0 flex-1 bg-transparent text-[17px] font-semibold text-vt-ink outline-none placeholder:font-normal placeholder:text-vt-muted"
+        />
+        <span className="text-[13px] font-medium text-vt-muted">km</span>
+      </div>
+    </div>
+  );
+}
+
+/** Fecha + hora en un solo valor "YYYY-MM-DDTHH:MM" (mismo formato que antes). */
+function CampoFechaHora({
+  titulo,
+  icono,
+  valor,
+  onChange,
+}: {
+  titulo: string;
+  icono: React.ReactNode;
+  valor: string;
+  onChange: (v: string) => void;
+}) {
+  const [fecha, hora] = [valor.split("T")[0] || "", valor.split("T")[1] || ""];
+  const caja =
+    "flex h-[50px] min-w-0 items-center gap-2 rounded-xl border-[1.5px] border-vt-line bg-white px-3 focus-within:border-vt-navy focus-within:ring-2 focus-within:ring-vt-navy/15";
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-vt-ink">
+        {icono}
+        {titulo}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className={caja}>
+          <Calendar className="h-4 w-4 shrink-0 text-vt-muted" aria-hidden="true" />
+          <input
+            type="date"
+            aria-label={`Fecha de ${titulo.toLowerCase()}`}
+            value={fecha}
+            onChange={(e) => onChange(e.target.value ? `${e.target.value}T${hora}` : "")}
+            className="w-full min-w-0 flex-1 bg-transparent text-base text-vt-ink outline-none"
+          />
+        </div>
+        <div className={caja}>
+          <Clock className="h-4 w-4 shrink-0 text-vt-muted" aria-hidden="true" />
+          <input
+            type="time"
+            aria-label={`Hora de ${titulo.toLowerCase()}`}
+            value={hora}
+            onChange={(e) => onChange(fecha ? `${fecha}T${e.target.value}` : `T${e.target.value}`)}
+            className="w-full min-w-0 flex-1 bg-transparent text-base text-vt-ink outline-none"
+          />
+        </div>
+      </div>
     </div>
   );
 }

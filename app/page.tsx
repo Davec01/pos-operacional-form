@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default function Home() {
   return (
-    <main className="max-w-4xl mx-auto py-4 px-4">
-      <Suspense fallback={<p>Cargando…</p>}>
+    <main className="min-h-[var(--tg-viewport-stable-height,100dvh)] w-full bg-vt-bg">
+      <Suspense fallback={<p className="p-6 text-center text-sm text-vt-muted">Cargando…</p>}>
         <PosOperacionalForm />
       </Suspense>
     </main>
